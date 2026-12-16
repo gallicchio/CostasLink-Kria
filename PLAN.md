@@ -122,6 +122,50 @@ device tree and Linux support exist.
 | control | about 12 spare bank-501 pins: TX_ENABLE and LOOP_HOLD for each site (6), M.2 reset, hub and PHY resets, interrupts | - |
 | I2C | I2C1 on MIO24/25 (bank 500), through a switch | TCA9548A (10,450) at 0x74 (the module uses 0x70) |
 
+### 6.1 The two M.2 slots: which card is in (Prompt 92)
+
+**The switch detects nothing.** The HD3SS3212 is a passive two-channel 2:1 switch (one PCIe lane's transmit and
+receive pairs): SEL picks port B or C, OEn low enables it, and the unselected port sees a 20 kOhm pull-down
+(TI SLASE74F). Detection has to come from the slots, and the M.2 pinout gives little: **a key E slot has no
+presence pin**, and a key M slot's pin 69 (PEDET) tells a SATA SSD (grounded) from a PCIe one (open) but not a
+PCIe SSD from an empty slot (congatec AN43, Socket 3; the CONFIG_0-3 presence table there is Socket 2's).
+
+**The presence test: each slot's CLKREQ#.** It is the card's open-drain request for the reference clock, pulled up
+on the carrier. A powered card pulls it low to get the clock it trains the link with, since a host may gate the
+clock on it. An empty slot reads high. (That every card does so is to confirm in the PCIe M.2 specification; until
+then the fallback below covers a card that does not.) Both slots' CLKREQ#, PERST# and PEWAKE# go to MIO GPIOs.
+Each slot keeps its own free-running 100 MHz reference, so CLKREQ# gates nothing.
+
+**On every boot**, before Linux brings the PCIe up (the PS's link training runs once, at the driver's probe), a
+U-Boot script (`boot.scr` on the eMMC or microSD, no change to AMD's boot firmware in QSPI) reads the two CLKREQ#
+lines and sets SEL:
+
+| key M (SSD) | key E (Wi-Fi) | SEL | held in reset (PERST# low) |
+|---|---|---|---|
+| in | empty | M | E |
+| empty | in | E | M |
+| in | in | M, unless the U-Boot variable `m2_pcie=wifi` | the other slot |
+| empty | empty | M | both |
+
+The setting is latched for the whole boot: SEL must not follow CLKREQ# live, because a card in L1 power substates
+releases it. Changing slots means a reboot. **Fallback:** if no PCIe device enumerates, a service flips SEL,
+releases the other slot's PERST# and rebinds the PCIe driver once.
+
+**Both in, nothing breaks.** The unselected card sits in reset behind the switch's off port, still powered (its
+idle draw, under 0.5 W, is in the budget). The Wi-Fi card's USB 2.0 port is not switched, so its Bluetooth works
+while the SSD has the PCIe lane; its Wi-Fi does not. A SATA M.2 SSD (PEDET low) is reported and left in reset: the
+lane is PCIe.
+
+**Not mechanically exclusive:** each slot has its own room, so a Wi-Fi card can stay in for its Bluetooth, and
+moving between an SSD and Wi-Fi means a reboot, not a screwdriver. If board space runs short, the key E card's
+area can overlap the key M card's beyond 42 mm, so that a 2280 SSD and a Wi-Fi card cannot both go in. Both
+working at once would take a PCIe packet switch (Pericom PI7C9X2G303, three-port Gen2; 10 at JLCPCB on
+2026-12-16) in place of the HD3SS3212.
+
+**Coupling:** the PS's transmit pair gets its 0.1 uF capacitors on the carrier between the module and the switch
+(the module has none on the data lanes); each card carries its own. So each direction has its capacitors on one
+side of the switch, as TI requires, with the switch's common mode set by the receiver (0-2 V).
+
 PS-GTR lane 3 stays free (a DisplayPort lane, or USB1 3.0). Which protocol each lane may carry is in UG1085, not yet
 read: the lanes above follow AMD's own kits and the PCIe x1 rule of lane 0, to be checked there.
 
@@ -165,7 +209,7 @@ read: the lanes above follow AMD's own kits and the PCIe x1 rule of lane 0, to b
   EEPROM is read (the card's supplies never wait for it). 3P3VAUX always on.
 - VCC_BATT grounded (no battery): the station's time comes from GPS or the network.
 
-### 8.1 Power over Ethernet (Prompt 88)
+### 8.1 Power over Ethernet (Prompt 88; decided in Prompt 92: Type 4, ORed with the 12 V input by ideal diodes)
 
 The PS's RJ45 (GEM3) takes PoE. The power comes off the jack's centre taps before the PHY, so which MAC the port
 serves changes nothing; the gigabit link runs on the same four pairs. 12 V from PoE and from the 12 V input are

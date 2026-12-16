@@ -56,3 +56,12 @@ What was done (2026-12-16), recorded in PLAN.md:
 The FT4232H (FT4232HL, LQFP-64): one of the three chips Vivado's program_ftdi writes (FT232H, FT2232H, FT4232H;
 UG908), which makes channel A Vivado's JTAG cable and B-D UARTs, as on AMD's own boards. The FT4232HP (Antmicro's
 choice) is not on that list.
+
+## Prompt 92 (2026-12-16)
+
+> Your plan sounds good. Go with 802.3bt Type 4 and the 12 V input are joined by ideal diodes. Can the small PCIe switch (HD3SS3212) be used to detect which (SSD or WiFi) is inserted? Is the boot software configuration only required in the case where both are plugged in? If both are plugged in, will anything break? Or are they arranged such that only one can plug in?
+
+What was done (2026-12-16): PoE Type 4 with ideal-diode ORing recorded as decided (PLAN.md 8.1); the two slots'
+detection and both-inserted behaviour written as PLAN.md 6.1, from congatec AN43 (M.2 pins) and TI SLASE74F
+(HD3SS3212). The switch detects nothing; each slot's CLKREQ# is read at boot instead (to confirm in the M.2
+specification); a U-Boot script sets the switch on every boot; both cards in breaks nothing.
