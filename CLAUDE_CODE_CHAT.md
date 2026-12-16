@@ -20,3 +20,39 @@ What was done (2026-12-15, beside CostasLink-FMC's route d2r3):
   one radio-only site) and plan B (three sites with ZCU102 J4's set) fit; the choice is put to Jason (PLAN.md 5).
 - `tools/parts_survey.py`: JLCPCB stock of every candidate; the module connector is not stocked.
 - PLAN.md, README.md, docs/TO_FETCH.md.
+
+## Prompt 88 (2026-12-16, while CostasLink-FMC's route d2r6 runs)
+
+> For the Kria carrier, go with plan A (two sites fully wired, the third radio only). At least at first, keep the NVMe slot, second Ethernet port and a second SFP+ cage. The 2nd Ethernet and second SFP+ are lower priority, so drop them if they push this board to be much larger than it would otherwise need to be. My vision is that the 3 FMC connectors will be on 3 sides of the K26 module and almost everything else will be on the 4th side. If this doesn't make sense, I'm perfectly happy to move things around to make the board easier to route, smaller, or less expensive. In addition to the microSD card, there should be soldered-on flash (like QSPI) for longer-term reliability of modules that are up outside near the antennas? When it's up there, it might be nice to power it over PoE. How many of the CostasLink-FMC cards could be power and run over a single PoE? This PoE would be the one connected to the PS, and I don't know how much that changes things. Also, I'd prefer USB-C for the FTDI JTAG/UART if that's possible. (Would you use a FT4232HPQ like other boards?) It would be nice if the M.2 slot could accept either an SSD or a WiFi card.
+
+## Prompt 90 (2026-12-16, sent while Prompt 88 was being worked on)
+
+> There is no need to go with the particular FTDI that I suggested. Use whatever would work best and is best supported for JTAG and Debug.
+
+(Prompt 89, sent between them, asked about CostasLink-FMC's router; it is in that repository's log.)
+
+What was done (2026-12-16), recorded in PLAN.md:
+- Plan A is the design (PLAN.md 5). The NVMe slot, the second Ethernet port and the second SFP+ cage stay: on the
+  panel edge they fit in the 232 mm the cards already set, so the board does not grow for them.
+- The floorplan already has the connectors on three sides of the module and the panel on the fourth. What stays off
+  the panel (supplies, clocks) goes in the two north corners, which the rectangle has anyway.
+- Soldered flash: a production K26 (K26C, K26I) carries 512 Mb QSPI and 16 GB eMMC on the module (DS987), so boot
+  firmware in QSPI and the system on eMMC (AMD's QSPI-to-eMMC flow). The microSD becomes recovery. (The starter
+  kits' module has no eMMC.) K26I for the stations near the antennas.
+- PoE: an 802.3bt Type 4 (class 8) port gives 71.3 W at the carrier, about 65 W at 12 V: the station and three cards
+  at their typical draw (about 56 W), not every load at its maximum at once. Type 3: two cards; PoE+: none. Which MAC
+  the port serves changes nothing: the power comes off the jack's centre taps before the PHY.
+- JTAG and UARTs: FT4232HL behind a USB-C receptacle (5.1 kOhm on each CC line, a USB 2.0 device). Vivado's
+  program_ftdi supports the FT232H, FT2232H and FT4232H (UG908), not the FT4232HP; JLCPCB has 2,648 FT4232HL and no
+  FT4232HPQ.
+- M.2: an SSD (key M) and a Wi-Fi card (key E) do not fit one socket. A key M slot and a key E 2230 slot share the
+  PS's one PCIe lane through a 2:1 PCIe switch (HD3SS3212), chosen from software at boot; the key E slot also gets a
+  USB 2.0 port for the card's Bluetooth.
+
+## Prompt 91 (2026-12-16)
+
+> Great. Use the one that is most supported by AMD's tools.
+
+The FT4232H (FT4232HL, LQFP-64): one of the three chips Vivado's program_ftdi writes (FT232H, FT2232H, FT4232H;
+UG908), which makes channel A Vivado's JTAG cable and B-D UARTs, as on AMD's own boards. The FT4232HP (Antmicro's
+choice) is not on that list.

@@ -21,6 +21,18 @@ Facts and their sources: `docs/research/K26_FACTS.md`. Stock: `tools/parts_surve
 | maybe SFP cages | two SFP+ on the PL's transceivers, clocked from the station's reference (section 7) |
 | useful extras that do not get in the cards' way | none takes a PL pin: an M.2 NVMe slot, the station's 10 MHz and 1 pps in and fanned out to the cards, a fan controller, current monitors, one switch for every LED (sections 6-8) |
 
+Prompt 88 (2026-12-16) decided and added:
+
+| asked | how |
+|---|---|
+| plan A | two complete sites (E, N) and a radio-only site (W) (section 5) |
+| keep the NVMe slot, the second Ethernet port and the second SFP+ cage, unless the last two make the board much larger | all three kept: on the panel edge they fit in the width the cards already set (section 3) |
+| the FMC connectors on three sides of the module, almost everything else on the fourth | as the floorplan has it; the north corners, which the rectangle has anyway, take what needs no panel (section 3) |
+| soldered flash for the stations by the antennas | on the module: a production K26 carries 512 Mb QSPI and 16 GB eMMC (section 6) |
+| PoE on the PS's port; how many cards it runs | 802.3bt Type 4: the station and three cards at their typical draw (section 8) |
+| USB-C for JTAG and the UARTs; any FTDI part that is best supported (Prompt 90) | FT4232HL behind a USB-C receptacle (section 6) |
+| an M.2 slot for an SSD or a Wi-Fi card | a key M slot and a key E slot sharing the one PCIe lane through a switch (section 6) |
+
 ## 2. What the card needs from a carrier
 
 From the card's repository (`gen/fmc_pins.py`, `PLAN.md` 3.1 and 3.8, `gen/floorplan.py`):
@@ -47,8 +59,13 @@ apart; the nearest pair is 89 mm). The carrier is **232 x 180 mm** (a ZCU102 is 
   the north site sits against the module's north edge, shifted toward the connector that serves it.
 - **Why:** in a row of three, the outer sites' connectors would be about 60 mm from the module's, 45 mm more than
   here: about 0.3 ns each way at 6.1-7.1 ps/mm, 0.6 ns on a path in and out.
-- **The panel** is the south edge. The two north corners (76.5 x 66.5 mm each) take the power supplies and the
-  clocks and SFP+ cages; the two south corners the USB hub, the PHY and the debug port.
+- **The panel** is the south edge, under no card and 232 mm long: both RJ45s (the PS's with PoE), both SFP+
+  cages, four USB 3 ports, the USB-C debug port, the microSD, the 12 V input, the 10 MHz and 1 pps inputs. About
+  150 mm of connectors, so the second Ethernet port and the second SFP+ cage do not widen the board. The two north
+  corners (76.5 x 66.5 mm each, outside every card's shadow) take what needs no panel: the supplies and the clocks.
+- **PoE's front end stays beside its RJ45:** the 48 V side is isolated from the board's ground (1500 V), so it
+  cannot run across the planes. If the panel strip (36 mm deep, `PANEL` in `gen/floorplan.py`) cannot hold the jack, the PD controller and
+  its transformer, the board grows about 10 mm south.
 - Under each card's 76.5 mm over the carrier, parts up to 4.7 mm (VITA 57.1); under the module, 1.0 mm (UG1091).
 
 ## 4. Which bank serves which site
@@ -62,7 +79,7 @@ apart; the nearest pair is 89 mm). The carrier is **232 x 180 mm** (a ZCU102 is 
 HPC's traces on the module are the shortest (0.32-0.52 ns), so it serves the site whose carrier traces are longest.
 Every PL bank runs at 1.8 V, the cards' VADJ.
 
-## 5. Three cards on 185 pins: the decision this plan needs
+## 5. Three cards on 185 pins: plan A (decided by Jason, Prompt 88)
 
 **Three complete cards need 213 PL pins; the K26 has 185.** `tools/pin_budget.py` fills each site's HP bank in
 latency order (transmit pairs, then trigger outputs, then latency inputs) and puts the rest on HD pins, where an
@@ -98,9 +115,10 @@ device tree and Linux support exist.
 | second Ethernet (optional) | GEM1 SGMII on PS-GTR lane 1 | DP83867CR in SGMII mode |
 | USB 2.0 | USB0 ULPI on MIO52-63 (as the KV260) | USB3320C (8,320) |
 | USB 3 hub, four ports | USB0 on PS-GTR lane 2 (as both kits) | USB5744 (528), port power switches; 900 mA a port |
-| NVMe SSD (an addition) | PCIe Gen2 x1 on PS-GTR lane 0 | M.2 key M socket, right angle, MDT420M03001 (820), 2242 or 2280 |
-| microSD | SD1, 4-bit, on bank 501 (as the KV260) | NVT4858 translator for 3.3 V cards (2,683), TF-01A socket |
-| JTAG and UARTs | module JTAG; UART1 on MIO36/37 | FT4232HL (3,092) on USB-C; 14-pin JTAG header beside it |
+| NVMe SSD or Wi-Fi (Prompt 88) | PCIe Gen2 x1 on PS-GTR lane 0, to either slot through a 2:1 PCIe switch set from software before the PCIe is brought up: the PS has one PCIe controller, and an SSD (key M) and a Wi-Fi card (key E) do not fit one socket | key M socket (MDT420M03001, 820), 2242 or 2280; key E socket, 2230, with a USB 2.0 port from the hub for the card's Bluetooth; HD3SS3212 (2,943); each slot its own 100 MHz reference |
+| storage on the module | QSPI 512 Mb on MIO bank 500 (boot firmware) and eMMC 16 GB on MIO13-23 (the system), both on a production K26 (DS987); AMD documents booting QSPI to eMMC. The starter kits' module has no eMMC | - |
+| microSD | SD1, 4-bit, on bank 501 (as the KV260): recovery and updates, since the system lives on the eMMC | NVT4858 translator for 3.3 V cards (2,683), TF-01A socket |
+| JTAG and UARTs | module JTAG (1.8 V, through a translator); UART1 on MIO36/37; channel A JTAG, B to D UARTs | FT4232HL (2,648 on 2026-12-16) behind a USB-C receptacle wired as a USB 2.0 device (5.1 kOhm on CC1 and CC2), powered from the cable, with its EEPROM; written by Vivado's program_ftdi, which supports the FT232H, FT2232H and FT4232H (UG908), not the FT4232HP (none at JLCPCB); 14-pin JTAG header beside it |
 | control | about 12 spare bank-501 pins: TX_ENABLE and LOOP_HOLD for each site (6), M.2 reset, hub and PHY resets, interrupts | - |
 | I2C | I2C1 on MIO24/25 (bank 500), through a switch | TCA9548A (10,450) at 0x74 (the module uses 0x70) |
 
@@ -147,6 +165,30 @@ read: the lanes above follow AMD's own kits and the PCIe x1 rule of lane 0, to b
   EEPROM is read (the card's supplies never wait for it). 3P3VAUX always on.
 - VCC_BATT grounded (no battery): the station's time comes from GPS or the network.
 
+### 8.1 Power over Ethernet (Prompt 88)
+
+The PS's RJ45 (GEM3) takes PoE. The power comes off the jack's centre taps before the PHY, so which MAC the port
+serves changes nothing; the gigabit link runs on the same four pairs. 12 V from PoE and from the 12 V input are
+joined by ideal diodes (as Antmicro's K26 board), so either powers the station.
+
+| PoE | at the carrier (802.3) | at 12 V (about 92 %) | cards, beside the station's typical 21 W |
+|---|---|---|---|
+| 802.3at, PoE+ (class 4) | 25.5 W | 23 W | none |
+| 802.3bt Type 3 (class 6) | 51 W | 47 W | two (21 + 2 x 11.7 = 44 W) |
+| **802.3bt Type 4 (class 8)** | **71.3 W** | **65 W** | **three (21 + 3 x 11.7 = 56 W)** |
+
+- **The station's typical 21 W at 12 V:** the module about 8 W, the carrier about 4 W (two PHYs, the hub, the two
+  clock chips, the fan), an NVMe SSD about 3 W, Wi-Fi and GPS about 2 W, one SFP+ about 1 W, through 90 % bucks.
+  A card is 11.7 W typical, 13.4 W at most (974 mA and 1.12 A at 12 V).
+- **Type 4 runs three cards, not every load at its maximum at once:** the module at 15 W, the SSD at 8 W and four
+  USB ports at 0.9 A with three cards at 13.4 W come to about 80 W. Software reads every site's current (INA226)
+  and the PoE class the PD controller reports, and keeps the USB ports to Wi-Fi and GPS. A station that needs
+  everything at once takes the 12 V input.
+- **Parts:** TI TPS2373-4 (Type 4 PD interface; 3,159 at JLCPCB on 2026-12-16), two bridges (or LT4321 ideal-diode
+  bridges, 26), an isolated 12 V converter of about 70 W (an active-clamp forward; its controller to choose), and an
+  RJ45 with magnetics rated for 802.3bt four-pair power. Surge protection at the jack for a cable from a roof.
+- **The injector:** an 802.3bt Type 4 (90 W) switch port or midspan.
+
 ## 9. Mechanics and heat
 
 - **Module connectors:** two ADM6-60-01.5-L-4-2-A, 66.612 +/- 0.04 mm apart; standoffs Samtec JSOM-0515-01
@@ -156,6 +198,8 @@ read: the lanes above follow AMD's own kits and the PCIe x1 rule of lane 0, to b
 - **The overhangs:** the carrier and the three cards stand on one baseplate (laser-cut or printed, drawn from
   `gen/floorplan.py`), with posts under each card's three overhang holes, so a torque wrench on any jack loads the
   plate and not the FMC connector.
+- **Outdoors:** the K26I (industrial grade: -40 to 100 C junction, against the K26C's 0 to 85 C) for the stations by
+  the antennas.
 - **Heat:** the module under a fan-sink rated 15 W on a 12 V fan header with PWM and tachometer (EMC2301, 869); the
   cards' hot parts are on their overhangs in free air.
 - **LEDs:** every carrier LED, the RJ45's included, through one switch set from software (an optics lab). The
@@ -167,8 +211,8 @@ The card's method (`../CostasLink-FMC/docs/METHOD.md`): the circuit as a typed m
 by programs, the board generated and checked by gates. Before any toolbox file is taken from the card, a manifest
 says which are shared (byte-identical, checked), forked or home (CLAUDE_PCB.md 43).
 
-1. Jason decides section 5 (A, B or two carriers), and whether the NVMe slot, the second Ethernet port and the
-   second SFP+ stay.
+1. ~~Jason decides section 5, the NVMe slot, the second Ethernet port and the second SFP+~~: plan A, all three kept
+   (Prompt 88).
 2. The K26 pinout: the package file for xck26-sfvc784 (true P/N pairs on HD), UG1085 (PS-GTR lanes, MIO groups),
    and a pin map script checked from two sources, as the card's `tools/fmc_carriers.py`.
 3. The model and the schematic; the power tree with its budget as a script.

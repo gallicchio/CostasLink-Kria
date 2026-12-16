@@ -1,8 +1,9 @@
 # CostasLink-Kria
 
 A carrier for an AMD Kria K26 module and three [CostasLink-FMC](https://github.com/gallicchio/CostasLink-FMC)
-radio cards: one station of a quantum position verification experiment, with Ethernet, USB 3, an NVMe slot,
-microSD, SFP+ and the station's 10 MHz and 1 pps, none of which takes an FPGA pin from the cards.
+radio cards: one station of a quantum position verification experiment, with two Ethernet ports (one powered over
+PoE), USB 3, an M.2 slot for an SSD and one for Wi-Fi, microSD, two SFP+ cages and the station's 10 MHz and 1 pps,
+none of which takes an FPGA pin from the cards. Two sites carry complete cards; the third carries a card's radio.
 
 ![floorplan](docs/img/floorplan.png)
 

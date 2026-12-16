@@ -55,8 +55,8 @@ def floorplan():
     # the carrier and its panel strip
     _rect(ax, (0, 0, F.CARRIER_W, F.CARRIER_H), facecolor="#f3f6f3", edgecolor=INK, lw=1.4, zorder=1)
     _rect(ax, (0, 0, F.CARRIER_W, F.PANEL), facecolor="#e9eee9", edgecolor="none", zorder=1)
-    ax.text(F.CARRIER_W / 2, F.PANEL / 2, "panel: 12 V in, Ethernet, 4 x USB 3, 2 x SFP+, microSD, USB-C debug,\n"
-            "JTAG, 10 MHz and 1 pps in and out (SMA)", ha="center", va="center", color=INK2, fontsize=8, zorder=2)
+    ax.text(F.CARRIER_W / 2, F.PANEL / 2, "panel: 2 x Ethernet (one with PoE), 2 x SFP+, 4 x USB 3, USB-C JTAG and UARTs,\n"
+            "microSD, 12 V in, 10 MHz and 1 pps in (SMA)", ha="center", va="center", color=INK2, fontsize=8, zorder=2)
     # the module and its connectors
     _rect(ax, F.SOM, facecolor="#dbe9fa", edgecolor=BLUE, lw=1.2, zorder=3)
     ax.text(F.CX, F.CY + 17, "K26 module\n77 x 60 mm", ha="center", va="center", color=BLUE, fontsize=9,
