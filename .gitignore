@@ -1,0 +1,18 @@
+# vendor documents: copyrighted, kept on disk only (docs/DATASHEETS.md lists them)
+/datasheets/
+
+# generated
+/build/
+__pycache__/
+
+# the manufacturing files are committed with the release they belong to
+/mfg/release/
+
+# process ids of long runs
+*pids.txt
+
+# KiCad's per-user window state, its local history and its lock files
+*.kicad_prl
+.history/
+~*.lck
+/tools/jlc_cache.json

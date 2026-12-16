@@ -1,0 +1,177 @@
+# CostasLink-Kria: the plan
+
+A carrier for one AMD Kria K26 module and three CostasLink-FMC radio cards: one station of a quantum position
+verification experiment, with its own network, storage and timing. The card is
+github.com/gallicchio/CostasLink-FMC (the sibling directory `../CostasLink-FMC`); everything the carrier needs from
+the card is read from that repository by the scripts here, never copied.
+
+Facts and their sources: `docs/research/K26_FACTS.md`. Stock: `tools/parts_survey.py` (JLCPCB, 2026-12-15).
+
+## 1. What is asked (Prompt 87, Jason's words in the prompt log)
+
+| asked | how |
+|---|---|
+| at least 3 FMC sockets | three LPC sites around the module (section 3) |
+| sockets for the K26 | the two Samtec AcceleRate HD connectors and their standoffs (section 9) |
+| Ethernet | one gigabit port on the PS (RGMII); a second on SGMII if wanted (section 6) |
+| USB host for Wi-Fi, GPS and SSD | a four-port USB 3 hub on the PS (section 6) |
+| power | 12 V in; the module's 5 V, the cards' 12 V switched and measured per site (section 8) |
+| microSD | the PS's SD controller (section 6) |
+| UART/JTAG | one USB-C port: JTAG and three UARTs; the standard 14-pin JTAG header too (section 6) |
+| maybe SFP cages | two SFP+ on the PL's transceivers, clocked from the station's reference (section 7) |
+| useful extras that do not get in the cards' way | none takes a PL pin: an M.2 NVMe slot, the station's 10 MHz and 1 pps in and fanned out to the cards, a fan controller, current monitors, one switch for every LED (sections 6-8) |
+
+## 2. What the card needs from a carrier
+
+From the card's repository (`gen/fmc_pins.py`, `PLAN.md` 3.1 and 3.8, `gen/floorplan.py`):
+
+- **46 signals on 71 FPGA pins**: 25 LVDS pairs (8 to the card: the transmit drive; 17 from it: 9 window
+  comparators and sign, 7 single-threshold inputs, the reference clock) and 21 single-ended lines at VADJ (4 fast
+  trigger outputs, 2 slow outputs, the ADC's 8 bits and its clock, the serial bus and 3 control lines).
+- **Two latency legs, each in one FPGA bank**: the challenge leg (comparators in, triggers out) and the answer leg
+  (two detector inputs in, the transmit pairs out).
+- **VADJ 1.8 V** (the K26's HP banks stop at 1.8 V); **12 V at 974 mA typical, 1.12 A at most** (a fully used card
+  is over the FMC's 1 A: here each site gets its own limit above that); 3P3VAUX for its EEPROM; it does not use 3P3V.
+- **168 x 68.5 mm**: 76.5 mm over the carrier, 91.5 mm overhanging, with three mounting holes in the overhang and
+  SMA jacks that need 16 mm round each for a torque wrench.
+
+## 3. Floorplan
+
+![floorplan](docs/img/floorplan.png)
+
+`gen/floorplan.py` (checks: cards clear of each other and of the module, jacks on different cards at least 16 mm
+apart; the nearest pair is 89 mm). The carrier is **232 x 180 mm** (a ZCU102 is about 229 x 267).
+
+- **The cards face west, north and east, and every FMC connector stands beside the module.** The module lies with its
+  long side east-west, so its two connectors (66.6 mm apart) face the west and east sites' connectors 15 mm away;
+  the north site sits against the module's north edge, shifted toward the connector that serves it.
+- **Why:** in a row of three, the outer sites' connectors would be about 60 mm from the module's, 45 mm more than
+  here: about 0.3 ns each way at 6.1-7.1 ps/mm, 0.6 ns on a path in and out.
+- **The panel** is the south edge. The two north corners (76.5 x 66.5 mm each) take the power supplies and the
+  clocks and SFP+ cages; the two south corners the USB hub, the PHY and the debug port.
+- Under each card's 76.5 mm over the carrier, parts up to 4.7 mm (VITA 57.1); under the module, 1.0 mm (UG1091).
+
+## 4. Which bank serves which site
+
+| site | HP bank | module connector | HD bank first |
+|---|---|---|---|
+| W | HPA (bank 66, 16 pairs) | SOM240_1 | HDA (21 pins) |
+| E | HPB (bank 65, 21 pairs) | SOM240_2 | HDB (24 pins) |
+| N | HPC (bank 64, 21 pairs) | SOM240_2 | HDC (24 pins) |
+
+HPC's traces on the module are the shortest (0.32-0.52 ns), so it serves the site whose carrier traces are longest.
+Every PL bank runs at 1.8 V, the cards' VADJ.
+
+## 5. Three cards on 185 pins: the decision this plan needs
+
+**Three complete cards need 213 PL pins; the K26 has 185.** `tools/pin_budget.py` fills each site's HP bank in
+latency order (transmit pairs, then trigger outputs, then latency inputs) and puts the rest on HD pins, where an
+LVDS input costs +0.46 ns and a 1.8 V output +1.62 ns (DS925). Two carrier-side moves help and cost nothing on the
+card:
+
+- **TX_ENABLE and LOOP_HOLD on the module's MIO pins** (PS GPIO at 1.8 V, microseconds from software): 6 pins.
+- **SPI_SCLK and SPI_MOSI shared by the three sites**, each keeping its own select and MISO: 4 pins. The FPGA then
+  writes the three cards' VCXO DACs one after another, about 1 us each.
+
+Even with both, three complete cards are 13 pins short. What fits:
+
+| plan | sites | latency signals on HD | left out | spare |
+|---|---|---|---|---|
+| **A (recommended)** | E and N complete (D+2); W carries the radio only | W's SGN_I (+0.46 ns) | W's 7 inputs and 6 outputs: its jacks are not wired | 2 HD pins: the carrier's own 1 pps |
+| B | all three with ZCU102 J4's set | W's QW3, QW4, SGN_I, IN0, IN1 (+0.46 ns each) | IN4-IN6, OUT4, OUT5 on every site | 6 HD pins |
+| two carriers | two complete sites on each | none | nothing | a signal between carriers pays an FPGA-to-FPGA hop |
+
+**Why A:** two cards get everything D+2 added, every latency signal on an HP pin and each card in one bank, as on
+ZCU102 J5. The third card's radio keeps its whole latency path on HP but for the sign of I. A link that needs no
+detectors or triggers, such as a verifier-to-verifier synchronization link, belongs on W. **B** suits a station
+whose three links all need detector inputs and triggers, at +0.46 ns on W's inputs and without the jacks D+2 added.
+Which is right depends on what each station's three links do: that is Jason's (and the collaborators') call.
+
+## 6. The PS side (no PL pins)
+
+MIO banks 501 and 502 are 1.8 V, powered by the module. The layout follows the KV260 where it can, because its
+device tree and Linux support exist.
+
+| function | where | parts (JLCPCB stock, 2026-12-15) |
+|---|---|---|
+| Ethernet | GEM3 RGMII on MIO64-75, MDIO on MIO76-77 (as the KV260) | DP83867CR (121), RJ45 with magnetics |
+| second Ethernet (optional) | GEM1 SGMII on PS-GTR lane 1 | DP83867CR in SGMII mode |
+| USB 2.0 | USB0 ULPI on MIO52-63 (as the KV260) | USB3320C (8,320) |
+| USB 3 hub, four ports | USB0 on PS-GTR lane 2 (as both kits) | USB5744 (528), port power switches; 900 mA a port |
+| NVMe SSD (an addition) | PCIe Gen2 x1 on PS-GTR lane 0 | M.2 key M socket, right angle, MDT420M03001 (820), 2242 or 2280 |
+| microSD | SD1, 4-bit, on bank 501 (as the KV260) | NVT4858 translator for 3.3 V cards (2,683), TF-01A socket |
+| JTAG and UARTs | module JTAG; UART1 on MIO36/37 | FT4232HL (3,092) on USB-C; 14-pin JTAG header beside it |
+| control | about 12 spare bank-501 pins: TX_ENABLE and LOOP_HOLD for each site (6), M.2 reset, hub and PHY resets, interrupts | - |
+| I2C | I2C1 on MIO24/25 (bank 500), through a switch | TCA9548A (10,450) at 0x74 (the module uses 0x70) |
+
+PS-GTR lane 3 stays free (a DisplayPort lane, or USB1 3.0). Which protocol each lane may carry is in UG1085, not yet
+read: the lanes above follow AMD's own kits and the PCIe x1 rule of lane 0, to be checked there.
+
+## 7. Transceivers and clocks
+
+- **Two SFP+ cages on GTH lanes 0 and 1** (20-pin connector TE 1888247-1, 5,432; the cage still to choose; the
+  KR260 uses lane 2), for 10 GbE or a timing
+  link between stations, never in the latency path. Sideband lines through an I2C expander (no PL pin is left at
+  3.3 V: every HD bank serves the cards at 1.8 V). Lanes 2 and 3 free.
+- **The station's reference:** 10 MHz and 1 pps in on SMA (from a GPSDO), into an **LMK05318** network
+  synchronizer (166 in stock): its DPLL locks to either (the 1 pps input to confirm in its data sheet, not yet read), holds over on its own oscillator, and makes
+  - the GTH reference (156.25 MHz) and a fabric clock on GTH_REFCLK1 (the PL takes it through BUFG_GT, to confirm in UG576: no PL pin);
+  - **10 MHz and 1 pps for each card's REF IN and IN2 jacks** on SMA, so the three cards and the FPGA share one
+    reference;
+  - 1 pps into the FPGA on one of plan A's two spare HD pins.
+- **The PS-GTR references** (100 MHz PCIe, 26 MHz USB, 125 MHz SGMII) from an LMK03328 (2,600).
+- **GPS:** as asked, a USB receiver on the hub for position and time of day. A USB receiver's pulse per second is
+  not usable for timing; the 1 pps input is for a GPSDO (or `../GPSDO-PYNQ-Z2`).
+
+## 8. Power
+
+**12 V in, up to about 100 W:**
+
+| load | at most |
+|---|---|
+| K26 (5 V, 3 A) | 15 W |
+| three cards (12 V, 1.12 A each) | 40 W |
+| four USB ports (5 V, 0.9 A each) | 18 W |
+| NVMe (3.3 V, 2.5 A) | 8 W |
+| two SFP+, PHY, hub, clocks, fan, VCCO and VADJ | about 10 W |
+| **total, with converter losses** | **about 98 W: 8.2 A at 12 V** |
+
+- **In:** a Molex Mini-Fit Jr 2x2 (39-30-1040, 1,108), 9 A a pin; reverse and surge protection; a 12 V 10 A supply.
+- **12 V to each site through its own eFuse** (TPS259474L, 7,091): limit set above the card's 1.12 A, enabled from
+  software, with its current read back (INA226, 11,165).
+- **5 V for the module** from its own buck (TPS56637, 3,403), at most 50 mV peak to peak, monitored at 0x40 as AMD
+  recommends; separate bucks for USB 5 V, 3.3 V (TPS56A37, 10,609) and 1.8 V.
+- **Sequencing (K26_FACTS 1.6):** release PWROFF_C2M_L when 5 V is good; PS-peripheral supplies on VCCOEN_PS_M2C;
+  every PL VCCO (all 1.8 V) only on VCCOEN_PL_M2C; off again when those drop, and 2 s before another power-up.
+- **Each site's VADJ** behind its own switch, on only while the PL VCCOs are on, and from software after the card's
+  EEPROM is read (the card's supplies never wait for it). 3P3VAUX always on.
+- VCC_BATT grounded (no battery): the station's time comes from GPS or the network.
+
+## 9. Mechanics and heat
+
+- **Module connectors:** two ADM6-60-01.5-L-4-2-A, 66.612 +/- 0.04 mm apart; standoffs Samtec JSOM-0515-01
+  (press-fit) or Wurth 9774050960R (SMT, as Antmicro). **JLCPCB has no ADM6 in stock** (C3649973, 0 on
+  2026-12-15): global sourcing, or bought and sent.
+- **FMC:** three LPC sockets ASP-134603-01 (266 in stock); standoffs at the cards' four standard holes.
+- **The overhangs:** the carrier and the three cards stand on one baseplate (laser-cut or printed, drawn from
+  `gen/floorplan.py`), with posts under each card's three overhang holes, so a torque wrench on any jack loads the
+  plate and not the FMC connector.
+- **Heat:** the module under a fan-sink rated 15 W on a 12 V fan header with PWM and tachometer (EMC2301, 869); the
+  cards' hot parts are on their overhangs in free air.
+- **LEDs:** every carrier LED, the RJ45's included, through one switch set from software (an optics lab). The
+  module's own LEDs, if any, need a cloth.
+
+## 10. Method and next steps
+
+The card's method (`../CostasLink-FMC/docs/METHOD.md`): the circuit as a typed model, the schematic drawn from it
+by programs, the board generated and checked by gates. Before any toolbox file is taken from the card, a manifest
+says which are shared (byte-identical, checked), forked or home (CLAUDE_PCB.md 43).
+
+1. Jason decides section 5 (A, B or two carriers), and whether the NVMe slot, the second Ethernet port and the
+   second SFP+ stay.
+2. The K26 pinout: the package file for xck26-sfvc784 (true P/N pairs on HD), UG1085 (PS-GTR lanes, MIO groups),
+   and a pin map script checked from two sources, as the card's `tools/fmc_carriers.py`.
+3. The model and the schematic; the power tree with its budget as a script.
+4. The board: stackup (8 layers, as the card), the module footprint to UG1091's drawing, placement, routing, gates.
+
+What only a person can fetch: `docs/TO_FETCH.md`.
