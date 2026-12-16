@@ -65,3 +65,23 @@ What was done (2026-12-16): PoE Type 4 with ideal-diode ORing recorded as decide
 detection and both-inserted behaviour written as PLAN.md 6.1, from congatec AN43 (M.2 pins) and TI SLASE74F
 (HD3SS3212). The switch detects nothing; each slot's CLKREQ# is read at boot instead (to confirm in the M.2
 specification); a U-Boot script sets the switch on every boot; both cards in breaks nothing.
+
+## Prompt 93 (2026-12-16)
+
+> Are any of the accessories stealing PL lines that could have been used to connect more SMAs on the FMC cards? Or are all of the accessory lines PS lines? For the FMC cards that are not fully connected in the new plan, what is missing? Just the SMA inputs and outputs? Could these lines be connected through some much slower path, so that they would still be usable for very IO rather than completely disabled?
+
+## Prompt 94 (2026-12-16, sent while Prompt 93 was being worked on)
+
+> Sorry, I meant "for very slow IO"
+
+What was done (2026-12-16), PLAN.md 5.1:
+- No accessory takes a PL I/O pin but the carrier's own 1 pps (one of plan A's two spare HD pins). Everything else
+  is on MIO, PS-GTR or GTH pins, which cannot serve as PL I/O. (AMD's kits put the fan enable, SFP+ sideband and
+  KR260's PL Ethernet on PL pins; this carrier does not.)
+- Site W lacks exactly its seven input and six output jacks' lines (IN0-IN6, OUT0-OUT5); its radio is complete.
+- The 1 pps reaches the FPGA through the E and N cards' IN2 jacks anyway, so the two spare HD pins go to W's IN0
+  (an LVDS input at +0.46 ns) instead. The other twelve go through the PS's I2C: two LVDS quad receivers and a
+  16-bit expander for the inputs, a second expander on W's VADJ for the outputs. Level signals at about a kilohertz
+  from software; short pulses are missed.
+- MIO was found over-subscribed by the M.2 slots' sideband; their CLKREQ# and PEWAKE# go to the input expander's
+  spare lines.

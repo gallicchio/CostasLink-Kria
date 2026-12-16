@@ -94,7 +94,7 @@ Even with both, three complete cards are 13 pins short. What fits:
 
 | plan | sites | latency signals on HD | left out | spare |
 |---|---|---|---|---|
-| **A (recommended)** | E and N complete (D+2); W carries the radio only | W's SGN_I (+0.46 ns) | W's 7 inputs and 6 outputs: its jacks are not wired | 2 HD pins: the carrier's own 1 pps |
+| **A (chosen)** | E and N complete (D+2); W carries the radio only | W's SGN_I (+0.46 ns) | W's 7 inputs and 6 outputs from the PL (5.1: one fast, twelve slow through the PS) | 2 HD pins: W's IN0 (5.1) |
 | B | all three with ZCU102 J4's set | W's QW3, QW4, SGN_I, IN0, IN1 (+0.46 ns each) | IN4-IN6, OUT4, OUT5 on every site | 6 HD pins |
 | two carriers | two complete sites on each | none | nothing | a signal between carriers pays an FPGA-to-FPGA hop |
 
@@ -103,6 +103,39 @@ ZCU102 J5. The third card's radio keeps its whole latency path on HP but for the
 detectors or triggers, such as a verifier-to-verifier synchronization link, belongs on W. **B** suits a station
 whose three links all need detector inputs and triggers, at +0.46 ns on W's inputs and without the jacks D+2 added.
 Which is right depends on what each station's three links do: that is Jason's (and the collaborators') call.
+
+### 5.1 Site W's jacks (Prompts 93-94)
+
+**What W lacks is exactly its jacks' lines:** IN0-IN6 (the seven single-threshold inputs, LVDS from the card's
+comparators; IN0 and IN1 are the answer leg's, IN2 the 1 pps by convention) and OUT0-OUT5 (single-ended at VADJ;
+OUT0-OUT3 the fast ones). Its radio is whole: window comparators, sign, ADC, transmit pairs, reference clock,
+serial bus, TX_ENABLE and LOOP_HOLD.
+
+**No accessory takes a PL I/O pin** but the carrier's own 1 pps, planned on one of the two spare HD pins. The rest
+is on MIO, on the PS-GTR lanes or on the GTH transceivers, and those pins cannot serve as PL I/O. (AMD's kits put
+the fan enable, the SFP+ sideband and the KR260's two PL Ethernet ports on PL pins; here the fan and the SFP+
+sideband are on I2C and the Ethernet ports on the PS.)
+
+**IN0 at full speed on the two spare HD pins** (+0.46 ns, the same as W's SGN_I): the FPGA gets the 1 pps from the
+E and N cards' IN2 jacks, cabled from the carrier's 1 pps outputs, so a pin of its own adds nothing. W's answer
+leg then has a detector input. The two pins must be a true P/N pair: to check in the package file (section 10,
+step 2).
+
+**The other twelve through the PS's I2C, for slow I/O** (one segment of the TCA9548A):
+
+| direction | parts (JLCPCB, 2026-12-16) | levels |
+|---|---|---|
+| IN1-IN6 in | two quad LVDS receivers DS90LV048A (359), 100 Ohm across each pair at the receiver, into a TCA6416A (24,412) with its ports at 3.3 V | LVDS in, 3.3 V CMOS to the expander |
+| OUT0-OUT5 out | a second TCA6416A with its ports on W's VADJ (1.8 V): off whenever VADJ is, so nothing drives a card that is not powered | 1.8 V CMOS, as the card expects |
+
+- **Speed:** I2C at 400 kHz, about 50 us a read or write; from software about a kilohertz, with the input
+  expander's interrupt on one MIO pin for edges. Levels only: a comparator pulse shorter than the next read is
+  missed. Uses: gates and enables out; switches, alarms and slow logic levels in.
+- **If W's inputs ever need counting or time-stamping**, the expander pair gives way to a small FPGA on the PS's SPI
+  (LVDS inputs, clocked from the station's 10 MHz): pulses counted and stamped to a few nanoseconds, outputs fired
+  at scheduled times, read out microseconds later. Not planned now (the iCE40UP5K is not in stock at JLCPCB).
+- The input expander's ten spare lines take the M.2 slots' CLKREQ# and PEWAKE# (section 6), the output
+  expander's ten spare lines stay free at 1.8 V.
 
 ## 6. The PS side (no PL pins)
 
@@ -119,7 +152,7 @@ device tree and Linux support exist.
 | storage on the module | QSPI 512 Mb on MIO bank 500 (boot firmware) and eMMC 16 GB on MIO13-23 (the system), both on a production K26 (DS987); AMD documents booting QSPI to eMMC. The starter kits' module has no eMMC | - |
 | microSD | SD1, 4-bit, on bank 501 (as the KV260): recovery and updates, since the system lives on the eMMC | NVT4858 translator for 3.3 V cards (2,683), TF-01A socket |
 | JTAG and UARTs | module JTAG (1.8 V, through a translator); UART1 on MIO36/37; channel A JTAG, B to D UARTs | FT4232HL (2,648 on 2026-12-16) behind a USB-C receptacle wired as a USB 2.0 device (5.1 kOhm on CC1 and CC2), powered from the cable, with its EEPROM; written by Vivado's program_ftdi, which supports the FT232H, FT2232H and FT4232H (UG908), not the FT4232HP (none at JLCPCB); 14-pin JTAG header beside it |
-| control | about 12 spare bank-501 pins: TX_ENABLE and LOOP_HOLD for each site (6), M.2 reset, hub and PHY resets, interrupts | - |
+| control | about 12 spare bank-501 pins: TX_ENABLE and LOOP_HOLD for each site (6), the switch's SEL and the two slots' PERST# (3), the site W input expander's interrupt (1), the hub and PHY resets. Over-subscribed once the M.2 slots came in: their CLKREQ# and PEWAKE# go to site W's input expander (5.1), further resets to an I2C expander if the pin map comes up short | - |
 | I2C | I2C1 on MIO24/25 (bank 500), through a switch | TCA9548A (10,450) at 0x74 (the module uses 0x70) |
 
 ### 6.1 The two M.2 slots: which card is in (Prompt 92)
@@ -133,12 +166,12 @@ PCIe SSD from an empty slot (congatec AN43, Socket 3; the CONFIG_0-3 presence ta
 **The presence test: each slot's CLKREQ#.** It is the card's open-drain request for the reference clock, pulled up
 on the carrier. A powered card pulls it low to get the clock it trains the link with, since a host may gate the
 clock on it. An empty slot reads high. (That every card does so is to confirm in the PCIe M.2 specification; until
-then the fallback below covers a card that does not.) Both slots' CLKREQ#, PERST# and PEWAKE# go to MIO GPIOs.
+then the fallback below covers a card that does not.) Both slots' PERST# and the switch's SEL are MIO GPIOs; CLKREQ# and PEWAKE# go to an I2C expander (5.1).
 Each slot keeps its own free-running 100 MHz reference, so CLKREQ# gates nothing.
 
 **On every boot**, before Linux brings the PCIe up (the PS's link training runs once, at the driver's probe), a
 U-Boot script (`boot.scr` on the eMMC or microSD, no change to AMD's boot firmware in QSPI) reads the two CLKREQ#
-lines and sets SEL:
+lines (on site W's input expander, 5.1, which U-Boot's pca953x driver reads) and sets SEL:
 
 | key M (SSD) | key E (Wi-Fi) | SEL | held in reset (PERST# low) |
 |---|---|---|---|
@@ -180,7 +213,7 @@ read: the lanes above follow AMD's own kits and the PCIe x1 rule of lane 0, to b
   - the GTH reference (156.25 MHz) and a fabric clock on GTH_REFCLK1 (the PL takes it through BUFG_GT, to confirm in UG576: no PL pin);
   - **10 MHz and 1 pps for each card's REF IN and IN2 jacks** on SMA, so the three cards and the FPGA share one
     reference;
-  - 1 pps into the FPGA on one of plan A's two spare HD pins.
+  - the 1 pps into the FPGA through the E and N cards' IN2 jacks (5.1), so plan A's two spare HD pins go to W's IN0.
 - **The PS-GTR references** (100 MHz PCIe, 26 MHz USB, 125 MHz SGMII) from an LMK03328 (2,600).
 - **GPS:** as asked, a USB receiver on the hub for position and time of day. A USB receiver's pulse per second is
   not usable for timing; the 1 pps input is for a GPSDO (or `../GPSDO-PYNQ-Z2`).
