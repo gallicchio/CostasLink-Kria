@@ -85,3 +85,12 @@ What was done (2026-12-16), PLAN.md 5.1:
   from software; short pulses are missed.
 - MIO was found over-subscribed by the M.2 slots' sideband; their CLKREQ# and PEWAKE# go to the input expander's
   spare lines.
+
+## Prompt 116 (2026-12-20, in the CostasLink-FMC session, before a power outage)
+
+> Yes, commit the lessons and start a GitHub repo for CostasLink-Kria just like the other pcbs
+
+What was done: github.com/gallicchio/CostasLink-Kria was created public, like CostasLink-FMC and CostasLink-PYNQ-Z2,
+with the same licence (CERN-OHL-P-2.0 and MIT). Its history was checked before the first push: there were no
+vendor documents (`datasheets/` is ignored), no private details, and no home-directory paths. The design stands
+where Prompts 93-94 left it: start at PLAN.md.
