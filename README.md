@@ -18,5 +18,10 @@ none of which takes an FPGA pin from the cards. Two sites carry complete cards; 
 
 The scripts read the card from the sibling directory `../CostasLink-FMC` (or `CARD_REPO`).
 
+The documents and code here cite `CLAUDE_PCB.md` by section number. That file is now
+[ai-pcb-design](https://github.com/gallicchio/ai-pcb-design), a public guide to the lessons of
+these boards; its [LEGACY.md](https://github.com/gallicchio/ai-pcb-design/blob/main/LEGACY.md)
+says where each old section went.
+
 Designed by Jason Gallicchio with Claude (Anthropic's Claude Code, Opus 5.5), from December 2026.
 Licence: CERN-OHL-P-2.0 for the hardware, MIT for the software ([LICENSE](LICENSE)).
